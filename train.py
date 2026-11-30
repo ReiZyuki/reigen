@@ -108,8 +108,8 @@ def main():
     known = {name.casefold() for name in names}
     added = []
 
-    print("\\n===== ReiGen Training =====")
-    print("Names enter karo. Finish ke liye 'done' likho.\\n")
+    print("\n===== ReiGen Training =====")
+    print("Names enter karo. Finish ke liye 'done' likho.\n")
 
     while True:
         name = input("Name: ").strip()
@@ -138,7 +138,7 @@ def main():
 
     save_db(db)
 
-    print("\\n===== Training Complete =====")
+    print("\n===== Training Complete =====")
     print(f"New names: {len(added)}")
     print(f"Total names: {len(names)}")
     print(f"2-gram patterns: {len(db['transitions_2'])}")
