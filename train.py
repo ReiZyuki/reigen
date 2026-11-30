@@ -3,23 +3,40 @@ from pathlib import Path
 from collections import Counter, defaultdict
 
 DB_PATH = Path(__file__).with_name("patterns.db")
+STATE_PATH = Path.home() / ".reigen" / "state.json"
 
 
 def load_existing():
     if not DB_PATH.exists():
-        return {
-            "names": [],
-            "feedback": [],
-            "last_pattern": None
-        }
+        if not isinstance(old, dict):
+        raise ValueError("patterns.db ka format invalid hai.")
 
-    with DB_PATH.open("r", encoding="utf-8") as f:
-        old = json.load(f)
+    names = old.get("names", [])
+    feedback = old.get("feedback", [])
+    last_pattern = old.get("last_pattern")
+
+    if not isinstance(names, list) or not all(
+        isinstance(name, str) and name for name in names
+    ):
+        raise ValueError("Training names ka format invalid hai.")
+    if not isinstance(feedback, list):
+        raise ValueError("Feedback ka format invalid hai.")
+
+    # Preserve runtime feedback and last-pattern state when retraining.
+    if STATE_PATH.exists():
+        with STATE_PATH.open("r", encoding="utf-8") as f:
+            state = json.load(f)
+        if not isinstance(state, dict):
+            raise ValueError("ReiGen state file ka format invalid hai.")
+        feedback = state.get("feedback", feedback)
+        last_pattern = state.get("last_pattern", last_pattern)
+        if not isinstance(feedback, list):
+            raise ValueError("Runtime feedback ka format invalid hai.")
 
     return {
-        "names": old.get("names", []),
-        "feedback": old.get("feedback", []),
-        "last_pattern": old.get("last_pattern")
+        "names": names,
+        "feedback": feedback,
+        "last_pattern": last_pattern
     }
 
 
