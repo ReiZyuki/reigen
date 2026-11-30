@@ -8,7 +8,16 @@ STATE_PATH = Path.home() / ".reigen" / "state.json"
 
 def load_existing():
     if not DB_PATH.exists():
-        if not isinstance(old, dict):
+        old = {
+            "names": [],
+            "feedback": [],
+            "last_pattern": None
+        }
+    else:
+        with DB_PATH.open("r", encoding="utf-8") as f:
+            old = json.load(f)
+
+    if not isinstance(old, dict):
         raise ValueError("patterns.db ka format invalid hai.")
 
     names = old.get("names", [])
@@ -22,7 +31,7 @@ def load_existing():
     if not isinstance(feedback, list):
         raise ValueError("Feedback ka format invalid hai.")
 
-    # Preserve runtime feedback and last-pattern state when retraining.
+    # Preserve feedback and last-pattern state when retraining.
     if STATE_PATH.exists():
         with STATE_PATH.open("r", encoding="utf-8") as f:
             state = json.load(f)
@@ -99,8 +108,8 @@ def main():
     known = {name.casefold() for name in names}
     added = []
 
-    print("\n===== ReiGen Training =====")
-    print("Names enter karo. Finish ke liye 'done' likho.\n")
+    print("\\n===== ReiGen Training =====")
+    print("Names enter karo. Finish ke liye 'done' likho.\\n")
 
     while True:
         name = input("Name: ").strip()
@@ -129,7 +138,7 @@ def main():
 
     save_db(db)
 
-    print("\n===== Training Complete =====")
+    print("\\n===== Training Complete =====")
     print(f"New names: {len(added)}")
     print(f"Total names: {len(names)}")
     print(f"2-gram patterns: {len(db['transitions_2'])}")
