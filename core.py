@@ -1,5 +1,6 @@
 
 import json
+import os
 import random
 import re
 import inspect
@@ -7,6 +8,8 @@ from pathlib import Path
 from collections import Counter, defaultdict
 
 DB_PATH = Path(__file__).with_name("patterns.db")
+STATE_DIR = Path.home() / ".reigen"
+STATE_PATH = STATE_DIR / "state.json"
 
 START = "\x02"
 END = "\x03"
@@ -30,6 +33,24 @@ def load_db():
     if not isinstance(db, dict):
         raise ValueError("patterns.db ka format invalid hai.")
 
+    names = db.get("names")
+    if not isinstance(names, list) or not all(
+        isinstance(name, str) and name for name in names
+    ):
+        raise ValueError("patterns.db mein names ka format invalid hai.")
+
+    # Runtime state belongs in the user's home directory, not the
+    # installed package directory, which may be read-only.
+    if STATE_PATH.exists():
+        with STATE_PATH.open("r", encoding="utf-8") as file:
+            state = json.load(file)
+        if not isinstance(state, dict):
+            raise ValueError("ReiGen state file ka format invalid hai.")
+        if "last_pattern" in state:
+            db["last_pattern"] = state["last_pattern"]
+        if isinstance(state.get("feedback"), list):
+            db["feedback"] = state["feedback"]
+
     return db
 
 
@@ -37,19 +58,27 @@ def save_db(db):
     if not isinstance(db, dict):
         raise TypeError("Database dictionary honi chahiye.")
 
-    temp_path = DB_PATH.with_suffix(
-        DB_PATH.suffix + ".tmp"
-    )
+    state = {
+        "last_pattern": db.get("last_pattern"),
+        "feedback": db.get("feedback", [])
+    }
+    if not isinstance(state["feedback"], list):
+        raise TypeError("Feedback list honi chahiye.")
 
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.chmod(STATE_DIR, 0o700)
+    except OSError:
+        pass
+
+    temp_path = STATE_PATH.with_suffix(".json.tmp")
     with temp_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            db,
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
-
-    temp_path.replace(DB_PATH)
+        json.dump(state, file, ensure_ascii=False, indent=2)
+    try:
+        os.chmod(temp_path, 0o600)
+    except OSError:
+        pass
+    temp_path.replace(STATE_PATH)
 
 
 def load_names():
@@ -559,28 +588,36 @@ def rg(command):
             "Quantity ya constraints kam karke try karo."
         )
 
-    # Save latest pattern.
-    # Existing names and feedback remain untouched.
+    # Save runtime state outside the installed package directory.
     db["last_pattern"] = pattern or None
 
-    save_db(db)
-
-    # Export variables to caller's global namespace
-    caller = inspect.currentframe().f_back
+    # Keep the documented global-variable API, but never silently
+    # overwrite variables already defined by the caller.
+    frame = inspect.currentframe()
+    caller = frame.f_back if frame is not None else None
+    if caller is None:
+        raise RuntimeError("Caller frame unavailable.")
 
     try:
-
-        for index, name in enumerate(generated, 1):
-
-            caller.f_globals[
-                f"{prefix}{index}"
-            ] = name
-
-        caller.f_globals[
+        target_names = [
+            *(f"{prefix}{index}" for index in range(1, len(generated) + 1)),
             f"{prefix}all"
-        ] = generated
+        ]
+        collisions = [name for name in target_names if name in caller.f_globals]
+        if collisions:
+            raise ValueError(
+                "Output variable already exists: "
+                + ", ".join(collisions)
+                + ". Choose a different prefix."
+            )
+
+        save_db(db)
+        for index, name in enumerate(generated, 1):
+            caller.f_globals[f"{prefix}{index}"] = name
+        caller.f_globals[f"{prefix}all"] = generated
 
     finally:
         del caller
+        del frame
 
     return generated
